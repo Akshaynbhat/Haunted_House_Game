@@ -11,6 +11,7 @@
 //   Arrows   : look around     F : flashlight      E : interact / door
 //   U        : UV scanner      M : minimap         H : help      P : pause
 //   N        : mute / unmute   ENTER : start/continue   R : restart   Q/ESC : quit
+//   K        : jump to the next chapter (for demonstration)
 //
 //  BUILD (Linux):   g++ last_lantern.cpp -o lantern -lGL -lGLU -lglut -lm
 //  BUILD (MinGW):   g++ last_lantern.cpp -o lantern -lfreeglut -lopengl32 -lglu32 -lwinmm
@@ -130,10 +131,22 @@ const LevelCfg LV[4] = {
     // I   : gentle - one patrolling ghost
     { 2.2f, 0.35f, 0.00f, 1.20f, 1.00f, 14, 3.0f, 2.00f, 0.93f, 8.5f, 1.00f,   0 },
     // II  : two relentless hunters, drains faster, light only slows them
-    { 3.0f, 0.80f, 0.00f, 0.25f, 1.45f, 18, 2.0f, 1.05f, 0.88f, 8.0f, 0.82f,   0 },
+    { 3.0f, 0.80f, 0.00f, 0.25f, 1.00f, 18, 2.0f, 1.05f, 0.88f, 8.0f, 0.82f,   0 },
     // III : brutal - fast hunters, a watcher, blackouts, time limit
-    { 4.0f, 1.90f, 0.35f, 0.15f, 1.90f, 28, 1.5f, 0.60f, 0.92f, 6.0f, 1.28f, 480 }
+    { 2.5f, 1.90f, 0.35f, 0.15f, 1.00f, 20, 1.5f, 0.60f, 0.92f, 6.0f, 1.05f, 240 }
 };
+
+// Where the player must stand to do each room trial
+// (Entrance, Library, Dining, Medical, Basement)
+const float TRIAL_X[5] = { -7.2f, -7.0f,  7.0f,  -7.0f,   7.0f };
+const float TRIAL_Z[5] = {  4.0f, -7.3f, -5.0f, -13.5f, -13.5f };
+const float TRIAL_R[5] = {  2.2f,  2.2f,  2.2f,   2.2f,   2.4f };
+// Sigils: Library, Basement, Ritual room
+const float SIGIL_X[3] = { -7.0f,  7.0f,   0.0f };
+const float SIGIL_Z[3] = { -5.0f, -11.3f, -30.5f };
+
+bool showBrief = false;      // "how to play" card (game is frozen while it shows)
+bool codeRevealed = false;   // library book numbers have been read
 
 bool lightActive() { return flashlight && battery > 0.0f && blackout <= 0.0f; }
 
@@ -408,6 +421,7 @@ void resetCommon()
     for (int i = 0; i < 5; ++i) chapterPuzzle[i] = false;
     for (int i = 0; i < 3; ++i) chapterTrapTriggered[i] = false;
     ritualReleased = false; libraryCodeStep = 0;
+    showBrief = false; codeRevealed = false;
     playTime = 0; hurtFlash = 0; uvMode = false;
     blackout = 0; blackoutTimer = frand(14, 24);
     loseReason = "YOUR MIND HAS SHATTERED...";
@@ -480,7 +494,7 @@ void startLevel2()
     flashlight = true; insideFactor = 1.0f; showMap = true;
     addItem(-7.5f, 0.35f, 1.0f, ITEM_BATTERY, "A dead lantern battery (+50%).", 50);
     addItem(-8.8f, 0.35f, -5.8f, ITEM_BATTERY, "A battery hidden behind the books (+35%).", 35);
-    addItem(8.7f, 0.35f, -13.9f, ITEM_BATTERY, "A battery beneath the operating table (+35%).", 35);
+    addItem(8.7f, 0.35f, -13.9f, ITEM_BATTERY, "A battery beside the generator (+35%).", 35);
     setGhost(0, -7.0f, -5.0f, 0.95f, 0.45f, true);
     setGhost(1, 7.0f, -13.5f, 0.90f, 0.9f, true);
     setGhost(2, 0, 0, 0, 0, false);
@@ -502,7 +516,7 @@ void startLevel3()
     setGhost(1, 7.0f, -13.5f, 0.95f, 0.45f, true);
     setGhost(2, 0.0f, -22.0f, 1.0f, 0.9f, true, 1);     // the watcher
     buildChapter2Colliders();
-    setStatus("THE HEART OF BLACKWOOD: No map. 8 minutes. Don't look away from the watcher.", 8);
+    setStatus("THE HEART OF BLACKWOOD: No map. 4 minutes. Don't look away from the watcher.", 8);
 }
 
 void restartCurrentLevel()
@@ -1259,8 +1273,6 @@ void drawGhost(const Ghost& g)
 // =====================================================================
 void drawCorridorSigils()
 {
-    const float sx[3] = { -7.0f, 7.0f, 0.0f };
-    const float sz[3] = { -5.0f, -13.5f, -30.5f };
     glDisable(GL_LIGHTING);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
@@ -1270,11 +1282,11 @@ void drawCorridorSigils()
         float pulse = 0.65f + 0.25f * std::sin(timeSec * 3.2f + i);
         glColor4f(0.45f, 0.9f, 1.0f, pulse);
         glPushMatrix();
-        glTranslatef(sx[i], 0.95f + 0.08f * std::sin(timeSec * 2.0f + i), sz[i]);
+        glTranslatef(SIGIL_X[i], 0.95f + 0.08f * std::sin(timeSec * 2.0f + i), SIGIL_Z[i]);
         glRotatef(timeSec * 35.0f + i * 80.0f, 0, 1, 0);
         glutWireTorus(0.045, 0.28, 8, 22);
         glPopMatrix();
-        glowHalo(sx[i], 0.95f, sz[i], 0.22f, 0.2f, 0.75f, 1.0f, 0.25f);
+        glowHalo(SIGIL_X[i], 0.95f, SIGIL_Z[i], 0.22f, 0.2f, 0.75f, 1.0f, 0.25f);
     }
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
@@ -1944,7 +1956,7 @@ void drawIntroStory()
             "Your flashlight is the only warmth left in the underground dark.",
             "Every room hides a clue, but every clue brings the house closer to waking.",
             "Light can slow them, but it cannot destroy them. Keep moving.",
-            "If the sigils are gathered in the wrong order, the dead will open their eyes.",
+            "Without all three sigils and all five trials, the altar stays sealed.",
             "The Forgotten Wing has opened. Find the sigils. Survive the trials." };
         for (int i = 0; i < 6; i++) { t1[i] = T[i]; a1[i] = A[i]; a2[i] = B[i]; }
     }
@@ -1956,7 +1968,7 @@ void drawIntroStory()
             "The house has learned your name and closed every safe door.",
             "The hunters are faster now. They will not stop chasing.",
             "A pale figure waits in the dark. It only moves when you look away.",
-            "You have eight minutes before the house seals itself forever." };
+            "You have four minutes before the house seals itself forever." };
         static const char* B[6] = {
             "Only the strongest survivors ever return.",
             "Three sigils are hidden where the shadows gather.",
@@ -2031,7 +2043,7 @@ void minimap()
         rect(mx0 + 80, my0 + 101, mx0 + 100, my0 + 107, 0.65f, 0.48f, 0.25f, 1);
         rect(mx0 + 84, my0 + 42, mx0 + 96, my0 + 88, 0.35f, 0.36f, 0.42f, 1);
         const float sxm[3] = { mx0 + 48, mx0 + 135, mx0 + 90 };
-        const float sym[3] = { my0 + 158, my0 + 104, my0 + 22 };
+        const float sym[3] = { my0 + 158, my0 + 114, my0 + 22 };
         for (int i = 0; i < 3; ++i)
             rect(sxm[i] - 3, sym[i] - 3, sxm[i] + 3, sym[i] + 3,
                 sigilFound[i] ? 0.15f : 0.1f, sigilFound[i] ? 1.0f : 0.8f, 1.0f, 1);
@@ -2081,6 +2093,106 @@ void minimap()
 #undef MY
     glColor3f(0.8f, 0.8f, 0.8f);
     drawText(mx0, my0 - 18, "MAP (M)");
+}
+
+// =====================================================================
+//  CHAPTER II / III GUIDANCE: checklist, next step, [E] prompts, help card
+// =====================================================================
+bool nearChapterPoint(float x, float z, float radius = 1.8f);
+bool nearTrial(int i);
+const char* TRIAL_NAME[5] = { "Entrance Hall", "Library", "Dining Room", "Medical Room", "Basement" };
+
+bool allTasksDone()
+{
+    for (int i = 0; i < 5; ++i) if (!chapterPuzzle[i]) return false;
+    return corridorSigils >= 3;
+}
+
+const char* nextStep()          // Chapter II only
+{
+    if (ritualReleased) return "NEXT: Run to the door at the far end of the ritual room!";
+    if (!chapterPuzzle[0]) return "NEXT: Entrance Hall (first door on the left). Press U, then E at the mirror.";
+    if (!chapterPuzzle[1]) return "NEXT: Library (second door on the left). Press U, then E at the bookshelf, type 3 1 4.";
+    if (!sigilFound[0])    return "NEXT: Library. Walk into the floating blue ring (sigil).";
+    if (!chapterPuzzle[2]) return "NEXT: Dining Room (opposite the Library). Flashlight on, press E at the table.";
+    if (!chapterPuzzle[3]) return "NEXT: Medical Room (third door on the left). Press E at the operating table.";
+    if (!chapterPuzzle[4]) return "NEXT: Basement (opposite the Medical Room). Press E at the generator.";
+    if (!sigilFound[1])    return "NEXT: Basement. Walk into the floating blue ring in front of the generator.";
+    if (!sigilFound[2])    return "NEXT: Ritual room (end of corridor). Walk into the blue ring on the altar.";
+    return "NEXT: Press E at the altar to break the ritual.";
+}
+
+void checkLine(float y, bool done, const char* name)
+{
+    char line[64];
+    snprintf(line, sizeof(line), "[%c] %s", done ? 'X' : ' ', name);
+    if (done) glColor3f(0.4f, 1.0f, 0.5f); else glColor3f(0.85f, 0.85f, 0.9f);
+    drawText(778, y, line);
+}
+
+void checklist()
+{
+    rect(770, 196, 990, 420, 0, 0, 0, 0.6f);
+    glColor3f(1.0f, 0.8f, 0.35f);
+    drawText(778, 404, "ROOM TRIALS (press E)");
+    for (int i = 0; i < 5; ++i) checkLine(386 - i * 17.0f, chapterPuzzle[i], TRIAL_NAME[i]);
+    glColor3f(0.45f, 0.9f, 1.0f);
+    drawText(778, 297, "SIGILS (walk into ring)");
+    checkLine(280, sigilFound[0], "Library");
+    checkLine(263, sigilFound[1], "Basement");
+    checkLine(246, sigilFound[2], "Ritual room");
+    glColor3f(1.0f, 0.5f, 0.5f);
+    drawText(778, 223, "THEN");
+    checkLine(206, ritualReleased, "Altar (E), escape");
+}
+
+void interactPrompt()
+{
+    const char* text = NULL;
+    char buf[96];
+    if (nearTrial(0) && !chapterPuzzle[0]) text = uvMode ? "[E] Inspect the mirror" : "Mirror: press U (UV), then E";
+    else if (nearTrial(1) && !chapterPuzzle[1]) {
+        if (!uvMode) text = "Bookshelf: press U (UV), then E";
+        else if (!codeRevealed) text = "[E] Inspect the bookshelf";
+        else {
+            snprintf(buf, sizeof(buf), "Type the book numbers 3, 1, 4  (%d of 3 done)", libraryCodeStep);
+            text = buf;
+        }
+    }
+    else if (nearTrial(2) && !chapterPuzzle[2]) text = lightActive() ? "[E] Search the dining table" : "Dining table: turn the flashlight on (F)";
+    else if (nearTrial(3) && !chapterPuzzle[3]) text = "[E] Take the fuse from the operating table";
+    else if (nearTrial(4) && !chapterPuzzle[4]) text = chapterPuzzle[3] ? "[E] Start the generator" : "Generator needs a fuse from the Medical Room";
+    else if (nearChapterPoint(0.0f, -30.5f) && !ritualReleased)
+        text = allTasksDone() ? "[E] Break the ritual" : "Altar: finish all trials and sigils first";
+    if (text) {
+        glColor3f(1, 1, 1);
+        drawTextCentered(320, text, GLUT_BITMAP_HELVETICA_18);
+    }
+}
+
+void briefCard()
+{
+    rect(0, 0, 1000, 700, 0, 0, 0, 0.75f);
+    rect(150, 110, 850, 590, 0.03f, 0.03f, 0.07f, 0.97f);
+    glColor3f(1.0f, 0.8f, 0.3f);
+    drawTextCentered(555, currentLevel == 2 ? "HOW TO PLAY - CHAPTER II" : "HOW TO PLAY - CHAPTER III", GLUT_BITMAP_TIMES_ROMAN_24);
+    const char* lines[] = {
+        "1. Finish 5 ROOM TRIALS: go into each room, stand near the object and press E.",
+        "      Entrance Hall: mirror (press U first)",
+        "      Library: bookshelf (press U, then E, then type 3 1 4)",
+        "      Dining Room: table (flashlight on)",
+        "      Medical Room: take the fuse     Basement: start the generator",
+        "2. Collect 3 SIGILS: floating blue rings. Just walk into them.",
+        "      They are in the Library, the Basement and the Ritual room.",
+        "3. Press E at the ALTAR (end of the corridor), then run to the far door.",
+        "Ghosts: shine your light at them to push them back. Hidden floor traps hurt." };
+    glColor3f(0.85f, 0.88f, 0.96f);
+    for (int i = 0; i < 9; ++i) drawText(185, 510 - i * 30.0f, lines[i], GLUT_BITMAP_HELVETICA_18);
+    glColor3f(1.0f, 0.55f, 0.55f);
+    if (currentLevel == 3)
+        drawTextCentered(215, "No map. 4 minutes. The Watcher moves only when you are not looking.", GLUT_BITMAP_HELVETICA_18);
+    glColor3f(1, 0.8f, 0.3f);
+    drawTextCentered(140, "Press ENTER to start", GLUT_BITMAP_HELVETICA_18);
 }
 
 void hud()
@@ -2200,12 +2312,14 @@ void hud()
         if (currentLevel == 1)
             drawText(18, 22, keyCount < 3 ? "Objective: Search the mansion for the golden keys."
                 : "Objective: ESCAPE through the iron gate south of the mansion!");
-        else {
-            bool all = corridorSigils >= 3;
-            for (int i = 0; i < 5; ++i) if (!chapterPuzzle[i]) all = false;
-            drawText(18, 22, !all ? "Objective: Explore all six rooms, solve 5 trials and collect 3 sigils."
-                : (ritualReleased ? "Objective: RUN to the far door!" : "Objective: Break the ritual at the altar (E), then escape!"));
+        else if (currentLevel == 2) {
+            glColor3f(1.0f, 0.95f, 0.55f);
+            drawText(18, 22, nextStep(), GLUT_BITMAP_HELVETICA_18);
         }
+        else
+            drawText(18, 22, ritualReleased ? "Objective: RUN to the far door!" : "Objective: Finish the checklist, then break the ritual at the altar.");
+
+        if (currentLevel >= 2) { checklist(); interactPrompt(); }
 
         if (statusTimer > 0) {
             glColor4f(1.0f, 0.75f, 0.35f, std::min(1.0f, statusTimer));
@@ -2237,6 +2351,8 @@ void hud()
         glVertex2i(493, 350); glVertex2i(507, 350);
         glVertex2i(500, 343); glVertex2i(500, 357);
         glEnd();
+
+        if (showBrief) briefCard();
 
         if (state == PAUSED) {
             rect(0, 0, 1000, 700, 0, 0, 0, 0.6f);
@@ -2426,11 +2542,9 @@ void updatePlayer(float dt)
         }
     }
     else {
-        const float sx[3] = { -7.0f, 7.0f, 0.0f };
-        const float sz[3] = { -5.0f, -13.5f, -30.5f };
         for (int i = 0; i < 3; ++i) {
             if (sigilFound[i]) continue;
-            float dx = px - sx[i], dz = pz - sz[i];
+            float dx = px - SIGIL_X[i], dz = pz - SIGIL_Z[i];
             if (dx * dx + dz * dz < 1.25f * 1.25f) {
                 sigilFound[i] = true; corridorSigils++;
                 for (int g = 0; g < NGHOST; g++) if (ghosts[g].type == 0) ghosts[g].speed += 0.12f;
@@ -2622,6 +2736,7 @@ void beginPlaying()
     else if (introLevel == 2) startLevel2();
     else startLevel3();
     state = PLAYING;
+    showBrief = (currentLevel >= 2);
 }
 
 void update(int)
@@ -2650,7 +2765,7 @@ void update(int)
     float insideTarget = insideHouse() ? 1.0f : 0.0f;
     insideFactor += (insideTarget - insideFactor) * std::min(1.0f, dt * 2.0f);
 
-    if (state == PLAYING) {
+    if (state == PLAYING && !showBrief) {
         playTime += dt;
         updatePlayer(dt);
         if (state == PLAYING) updateGhosts(dt);
@@ -2688,17 +2803,19 @@ void update(int)
 // =====================================================================
 void setMenuCamera() { px = 2.5f; py = 1.65f; pz = 14.2f; yaw = -8; pitch = 20; }
 
-bool nearChapterPoint(float x, float z, float radius = 1.8f)
+bool nearChapterPoint(float x, float z, float radius)
 {
     float dx = px - x, dz = pz - z;
     return dx * dx + dz * dz <= radius * radius;
 }
 
+bool nearTrial(int i) { return nearChapterPoint(TRIAL_X[i], TRIAL_Z[i], TRIAL_R[i]); }
+
 void interactChapter2()
 {
     if (currentLevel < 2) return;
 
-    if (nearChapterPoint(-7.0f, 1.5f) && !chapterPuzzle[0]) {
+    if (nearTrial(0) && !chapterPuzzle[0]) {
         if (!uvMode) setStatus("The Entrance Hall mirror is blank. Turn on UV mode (U) and inspect it.", 3.5f);
         else {
             chapterPuzzle[0] = true; lightning = 0.8f; sfx(S_CHIME, 0.7f);
@@ -2706,12 +2823,12 @@ void interactChapter2()
         }
         return;
     }
-    if (nearChapterPoint(-7.0f, -5.0f) && !chapterPuzzle[1]) {
+    if (nearTrial(1) && !chapterPuzzle[1]) {
         if (!uvMode) setStatus("The Library books have spectral numbers. Activate UV (U), then press E to inspect.", 3.5f);
-        else setStatus("UV ORDER REVEALED: Enter the book sequence 3 - 1 - 4 using number keys.", 4.0f);
+        else { codeRevealed = true; setStatus("UV ORDER REVEALED: Enter the book sequence 3 - 1 - 4 using number keys.", 4.0f); }
         return;
     }
-    if (nearChapterPoint(7.0f, -5.0f) && !chapterPuzzle[2]) {
+    if (nearTrial(2) && !chapterPuzzle[2]) {
         if (!lightActive() || battery < 10.0f) setStatus("The Dining Room's false objects hide in darkness. Keep the flashlight on.", 3.5f);
         else {
             chapterPuzzle[2] = true; battery = std::max(0.0f, battery - 7.0f); sfx(S_CHIME, 0.7f);
@@ -2719,12 +2836,12 @@ void interactChapter2()
         }
         return;
     }
-    if (nearChapterPoint(-7.0f, -13.5f) && !chapterPuzzle[3]) {
+    if (nearTrial(3) && !chapterPuzzle[3]) {
         chapterPuzzle[3] = true; sfx(S_CHIME, 0.7f);
         setStatus("MEDICAL TRIAL: You pull the emergency fuse from the operating table.", 3.5f);
         return;
     }
-    if (nearChapterPoint(7.0f, -13.5f) && !chapterPuzzle[4]) {
+    if (nearTrial(4) && !chapterPuzzle[4]) {
         if (!chapterPuzzle[3]) setStatus("The generator needs the medical-room fuse. Search the Medical Room first.", 3.5f);
         else {
             chapterPuzzle[4] = true; lightning = 1.0f; sfx(S_SLAM, 0.8f);
@@ -2754,6 +2871,24 @@ void keyDown(unsigned char k, int, int)
     if (!firstPress) return;
 
     if (k == 27 || k == 'q') std::exit(0);
+
+    // ---- DEMO KEY: K jumps to the next chapter from any screen ----
+    if (k == 'k') {
+        if (state == GAME_COMPLETE) return;
+        // chapter currently on screen (0 = main menu)
+        int shown = state == MENU ? 0 : (state == INTRO ? introLevel : currentLevel);
+        if (shown >= 3) { showBrief = false; state = GAME_COMPLETE; return; }
+        introLevel = shown + 1;
+        beginPlaying();                    // loads that chapter (with its help card)
+        setStatus(introLevel == 1 ? "Chapter I: Blackwood Manor" : (introLevel == 2 ? "Chapter II: The Forgotten Wing"
+            : "Chapter III: The Heart of Blackwood"), 3.0f);
+        return;
+    }
+
+    if (showBrief) {
+        if (k == 13) showBrief = false;
+        return;
+    }
 
     if (k == 'n') {
         masterVol = masterVol > 0.0f ? 0.0f : 1.0f;
@@ -2799,7 +2934,7 @@ void keyDown(unsigned char k, int, int)
         }
     }
     else if (currentLevel >= 2 && k >= '1' && k <= '4' &&
-        nearChapterPoint(-7.0f, -5.0f, 2.5f) && !chapterPuzzle[1]) {
+        nearTrial(1) && !chapterPuzzle[1]) {
         if (!uvMode) setStatus("The numbers are invisible. Activate UV mode (U) first.", 2.5f);
         else {
             const int code[3] = { 3, 1, 4 };
