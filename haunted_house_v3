@@ -101,6 +101,9 @@ int libraryCodeStep = 0;
 float playTime;
 float hurtFlash;
 float blackout = 0.0f, blackoutTimer = 20.0f;   // chapter III: flashlight cuts out
+float ghostPause = 0.0f;                        // ghosts hold still while this is > 0
+const float BREATHER = 8.0f;                    // at chapter start and after each trial
+const float HIT_BREATHER = 6.0f;                // after a ghost hits you (II / III)
 const char* loseReason = "YOUR MIND HAS SHATTERED...";
 
 // world fx
@@ -146,9 +149,9 @@ const LevelCfg LV[4] = {
     // I   : gentle - one patrolling ghost
     { 2.2f, 0.35f, 0.00f, 1.20f, 1.00f, 14, 3.0f, 2.00f, 0.93f, 8.5f, 1.00f,   0 },
     // II  : two relentless hunters, drains faster, light only slows them
-    { 3.0f, 0.80f, 0.00f, 0.25f, 1.00f, 18, 2.0f, 1.05f, 0.88f, 8.0f, 0.82f,   0 },
+    { 3.0f, 0.80f, 0.00f, 1.00f, 0.50f, 10, 4.0f, 3.00f, 0.88f, 8.0f, 0.65f,   0 },
     // III : brutal - fast hunters, a watcher, blackouts, time limit
-    { 2.5f, 1.90f, 0.35f, 0.15f, 1.00f, 20, 1.5f, 0.60f, 0.92f, 6.0f, 1.05f, 240 }
+    { 2.5f, 1.90f, 0.35f, 0.70f, 0.30f, 12, 3.5f, 2.00f, 0.92f, 6.0f, 0.75f, 420 }
 };
 
 // Where the player must stand to do each room trial
@@ -180,6 +183,7 @@ GLuint treeList[2], grassList;
 GLUquadric* quad = nullptr;
 
 void worldLights();
+bool allTasksDone();
 
 // ------------------------------------------------------------ collision
 struct AABB { float x0, z0, x1, z1; };
@@ -462,7 +466,7 @@ void resetCommon()
     ritualReleased = false; libraryCodeStep = 0;
     showBrief = false; codeRevealed = false;
     playTime = 0; hurtFlash = 0; uvMode = false;
-    blackout = 0; blackoutTimer = frand(14, 24);
+    blackout = 0; blackoutTimer = frand(30, 45); ghostPause = 0;
     loseReason = "YOUR MIND HAS SHATTERED...";
     items.clear();
 }
@@ -479,9 +483,9 @@ void resetGame()
     setClue(1, 3.8f, 1.05f, -3.7f, "Spectral clue 2: The house remembers every visitor who entered.");
     setClue(2, -0.2f, 1.05f, 3.9f, "Spectral clue 3: Three keys open the gate, but not the secret below.");
 
-    addItem(-3.9f, 0.55f, -4.3f, ITEM_KEY, "Key 1: 'The children hid it where the wardrobe weeps...'", 0);
-    addItem(3.25f, 1.65f, 2.0f, ITEM_KEY, "Key 2: Dusty, cold to the touch. Something is watching.", 0);
-    addItem(4.2f, 0.45f, -1.6f, ITEM_KEY, "Key 3: The final key! RUN to the iron gate!", 0);
+    addItem(-3.9f, 0.55f, -4.3f, ITEM_KEY, "'The children hid it where the wardrobe weeps...'", 0);
+    addItem(3.25f, 1.65f, 2.0f, ITEM_KEY, "Dusty, cold to the touch. Something is watching.", 0);
+    addItem(4.2f, 0.45f, -1.6f, ITEM_KEY, "This one was hidden in a hurry.", 0);
     addItem(-2.6f, 0.95f, 2.1f, ITEM_BATTERY, "Battery found (+50%).", 50);
     addItem(4.2f, 0.25f, -4.3f, ITEM_BATTERY, "Battery found (+50%).", 50);
     addItem(-4.3f, 0.25f, 0.6f, ITEM_BATTERY, "Battery found (+50%).", 50);
@@ -516,6 +520,13 @@ void buildChapter2Colliders()
     ADDW(2.92f, -3.8f, 3.22f, 2.8f);
     ADDW(2.92f, -11.9f, 3.22f, -6.2f);
     ADDW(2.92f, -25.7f, 3.22f, -15.1f);
+    ADDW(2.92f, 2.8f, 3.22f, 5.95f);                 // right of the start
+    ADDW(-3.0f, 5.6f, 3.2f, 5.9f);                   // wall behind the start
+    ADDW(-10.3f, -8.8f, -4.0f, -8.05f);              // bookshelves
+    ADDW(5.2f, -5.85f, 9.0f, -4.35f);                // dining table
+    ADDW(-8.5f, -14.1f, -5.5f, -12.9f);              // operating table
+    ADDW(5.9f, -14.25f, 8.1f, -12.75f);              // generator
+    ADDW(-1.2f, -31.3f, 1.2f, -29.7f);               // altar
     ADDW(-5.8f, -35.4f, -5.5f, -25.8f);
     ADDW(5.5f, -35.4f, 5.8f, -25.8f);
     ADDW(-5.8f, -35.5f, 5.8f, -35.2f);
@@ -538,6 +549,7 @@ void startLevel2()
     setGhost(1, 7.0f, -13.5f, 0.90f, 0.9f, true);
     setGhost(2, 0, 0, 0, 0, false);
     buildChapter2Colliders();
+    ghostPause = BREATHER;
     setStatus("THE FORGOTTEN WING: Six rooms. Five trials. Two hunters. Find 3 sigils and solve every room.", 8);
 }
 
@@ -555,7 +567,8 @@ void startLevel3()
     setGhost(1, 7.0f, -13.5f, 0.95f, 0.45f, true);
     setGhost(2, 0.0f, -22.0f, 1.0f, 0.9f, true, 1);     // the watcher
     buildChapter2Colliders();
-    setStatus("THE HEART OF BLACKWOOD: No map. 4 minutes. Don't look away from the watcher.", 8);
+    ghostPause = BREATHER;
+    setStatus("THE HEART OF BLACKWOOD: Radar only. 7 minutes. Don't look away from the watcher.", 8);
 }
 
 void restartCurrentLevel()
@@ -1412,6 +1425,56 @@ void drawCorridorSigils()
     glEnable(GL_LIGHTING);
 }
 
+// Gold diamonds show where to press E. UV light reveals the book code and traps.
+void drawGuides()
+{
+    if (currentLevel < 2) return;
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_LINE_BIT);
+    glDisable(GL_LIGHTING); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE);
+
+    for (int i = 0; i <= 5; i++) {
+        bool altar = i == 5;
+        if (altar ? (ritualReleased || !allTasksDone()) : chapterPuzzle[i]) continue;
+        float x = altar ? 0.0f : TRIAL_X[i], z = altar ? -30.5f : TRIAL_Z[i];
+        glPushMatrix();
+        glTranslatef(x, 2.55f + 0.1f * std::sin(timeSec * 3.0f + i), z);
+        glRotatef(timeSec * 70.0f, 0, 1, 0);
+        glScalef(0.11f, 0.2f, 0.11f);
+        glColor4f(1.0f, 0.75f, 0.2f, 0.75f);
+        glutSolidOctahedron();
+        glPopMatrix();
+    }
+
+    if (uvMode && lightActive()) {
+        if (!chapterPuzzle[1]) {                          // glowing numbers on the books
+            const char code[4] = "314";
+            glLineWidth(4);
+            for (int i = 0; i < 3; i++) {
+                glPushMatrix();
+                glTranslatef(-8.6f + i * 1.45f, 1.55f, -7.95f);
+                glScalef(0.005f, 0.005f, 0.005f);
+                if (i < libraryCodeStep) glColor4f(0.3f, 1.0f, 0.4f, 1.0f);
+                else                     glColor4f(0.65f, 0.35f, 1.0f, 1.0f);
+                glutStrokeCharacter(GLUT_STROKE_ROMAN, code[i]);
+                glPopMatrix();
+            }
+        }
+        const float tx[3] = { 7.0f, -7.0f, 0.0f }, tz[3] = { -5.0f, -13.5f, -30.5f };
+        glLineWidth(3);
+        glColor4f(1.0f, 0.15f, 0.1f, 0.9f);
+        for (int i = 0; i < 3; i++) {                     // hidden floor traps
+            if (chapterTrapTriggered[i]) continue;
+            for (int ring = 0; ring < 2; ring++) {
+                float rr = ring ? 1.45f : 1.15f;
+                glBegin(GL_LINE_LOOP);
+                for (int k = 0; k < 24; k++) glVertex3f(tx[i] + std::cos(k * PI / 12) * rr, 0.0f, tz[i] + std::sin(k * PI / 12) * rr);
+                glEnd();
+            }
+        }
+    }
+    glPopAttrib();
+}
+
 void drawRoomShell(float cx, float cz, float width, float depth, float r, float g, float b)
 {
     texBox(cx, -0.22f, cz, width, 0.35f, depth, r, g, b, texStone, 1.6f);
@@ -1461,6 +1524,8 @@ void drawEndlessCorridor()
     wall(3.05f, 2.0f, -9.0f, 0.30f, 4.0f, 5.8f, 0.30f, 0.31f, 0.36f);
     wall(3.05f, 2.0f, -20.4f, 0.30f, 4.0f, 10.6f, 0.30f, 0.31f, 0.36f);
 
+    wall(3.05f, 2.0f, 2.9f, 0.30f, 4.0f, 5.8f, 0.30f, 0.31f, 0.36f);
+    wall(0.05f, 2.0f, 5.75f, 6.3f, 4.0f, 0.3f, 0.30f, 0.31f, 0.36f);
     wall(-11.2f, 2.0f, 1.5f, 0.3f, 4.0f, 8.0f, 0.25f, 0.22f, 0.22f);
     wall(-11.2f, 2.0f, -5.0f, 0.3f, 4.0f, 8.0f, 0.22f, 0.20f, 0.19f);
     wall(11.2f, 2.0f, -5.0f, 0.3f, 4.0f, 8.0f, 0.25f, 0.22f, 0.20f);
@@ -1585,12 +1650,12 @@ void worldLights()
 // =====================================================================
 struct Puddle { float x, z, rx, rz; };
 const Puddle YARD_PUDDLES[] = {
-    { 0.3f, 10.4f, 1.9f, 1.3f },{ -3.2f, 9.3f, 1.5f, 1.0f },{ 3.4f, 11.8f, 2.1f, 1.4f },
-    { -1.6f, 13.3f, 1.6f, 0.9f },{ 3.6f, 8.8f, 1.2f, 0.8f }
+    { 0.3f, 10.4f, 1.9f, 1.3f }, { -3.2f, 9.3f, 1.5f, 1.0f }, { 3.4f, 11.8f, 2.1f, 1.4f },
+    { -1.6f, 13.3f, 1.6f, 0.9f }, { 3.6f, 8.8f, 1.2f, 0.8f }
 };
 const Puddle HALL_PUDDLES[] = {
-    { 0.4f, -2.0f, 1.7f, 2.2f },{ -0.9f, -8.5f, 1.4f, 1.9f },{ 0.8f, -16.0f, 1.8f, 2.4f },
-    { -0.3f, -22.5f, 1.6f, 2.0f },{ 0.0f, -28.6f, 2.8f, 1.2f },{ -6.8f, 2.0f, 1.8f, 1.4f }
+    { 0.4f, -2.0f, 1.7f, 2.2f }, { -0.9f, -8.5f, 1.4f, 1.9f }, { 0.8f, -16.0f, 1.8f, 2.4f },
+    { -0.3f, -22.5f, 1.6f, 2.0f }, { 0.0f, -28.6f, 2.8f, 1.2f }, { -6.8f, 2.0f, 1.8f, 1.4f }
 };
 
 void puddleShape(const Puddle& p, float y)
@@ -1620,7 +1685,8 @@ void waterSurface(const Puddle& p, float y)
                 float wave = std::sin(x * 7.0f + timeSec * 2.6f) * std::sin(z * 6.0f - timeSec * 2.1f);
                 float shine = std::max(0.0f, wave);
                 float L = lightning * 0.5f;
-                glColor4f(0.02f + 0.20f * shine + L, 0.04f + 0.27f * shine + L, 0.06f + 0.32f * shine + L,
+                float t = currentLevel == 1 ? 0.0f : 0.05f;         // underground water needs a tint
+                glColor4f(0.02f + t * 0.5f + 0.20f * shine + L, 0.04f + t + 0.27f * shine + L, 0.06f + t * 1.6f + 0.32f * shine + L,
                     f >= 0.99f ? 0.10f : 0.36f + 0.14f * wave);
                 glVertex3f(x, y, z);
             }
@@ -1753,7 +1819,7 @@ void drawParticles()
 
     glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, texSoft);
     if (currentLevel == 1) {                              // chimney smoke
-        const float ch[2][3] = { { -3.4f, 13.0f, -2.2f },{ 3.8f, 12.6f, -2.8f } };
+        const float ch[2][3] = { { -3.4f, 13.0f, -2.2f }, { 3.8f, 12.6f, -2.8f } };
         glBegin(GL_QUADS);
         for (int c = 0; c < 2; c++) for (int i = 0; i < 22; i++) {
             float t = fract(timeSec * 0.11f + i / 22.0f);
@@ -2536,7 +2602,7 @@ void drawIntroStory()
             "The house has learned your name and closed every safe door.",
             "The hunters are faster now. They will not stop chasing.",
             "A pale figure waits in the dark. It only moves when you look away.",
-            "You have four minutes before the house seals itself forever." };
+            "You have seven minutes before the house seals itself forever." };
         static const char* B[6] = {
             "Only the strongest survivors ever return.",
             "Three sigils are hidden where the shadows gather.",
@@ -2594,42 +2660,118 @@ void bar(float x, float y, const char* label, float value, float r, float g, flo
     drawText(x + 208, y + 2, label);
 }
 
+bool allTasksDone();
+
+// a filled triangle pointing where the player looks (map "up" = world -z)
+void playerArrow(float x, float y)
+{
+    float a = rad(yaw), fx = std::sin(a), fy = std::cos(a);
+    glColor3f(1, 1, 1);
+    glBegin(GL_TRIANGLES);
+    glVertex2f(x + fx * 9, y + fy * 9);
+    glVertex2f(x - fy * 5 - fx * 5, y + fx * 5 - fy * 5);
+    glVertex2f(x + fy * 5 - fx * 5, y - fx * 5 - fy * 5);
+    glEnd();
+}
+
+// Red = hunter, white = watcher. Pulses while hunting, green ring while holding still.
+void ghostDot(const Ghost& g, float x, float y)
+{
+    float s = ghostPause > 0 ? 5.0f : 5.0f + 1.5f * std::sin(timeSec * 8.0f);
+    if (ghostPause > 0) rect(x - s - 2, y - s - 2, x + s + 2, y + s + 2, 0.3f, 1.0f, 0.5f, 1.0f);
+    else                rect(x - s - 2, y - s - 2, x + s + 2, y + s + 2, 0.0f, 0.0f, 0.0f, 1.0f);
+    if (g.type == 1) rect(x - s, y - s, x + s, y + s, 1.0f, 1.0f, 1.0f, 1.0f);
+    else             rect(x - s, y - s, x + s, y + s, 1.0f, 0.05f, 0.05f, 1.0f);
+}
+
+// Chapter II map, drawn from the real wall positions so it always matches.
+void wingMap()
+{
+    const float x0 = 815, y0 = 450, w = 170, h = 240;
+#define WX(x) (x0 + ((x) + 11.6f) / 23.2f * w)
+#define WY(z) (y0 + (6.1f - (z)) / 41.9f * h)
+    rect(x0 - 4, y0 - 4, x0 + w + 4, y0 + h + 4, 0, 0, 0, 0.75f);
+    for (size_t i = 0; i < chapter2Walls.size(); i++) {
+        const AABB& b = chapter2Walls[i];
+        rect(WX(b.x0), WY(b.z1), WX(b.x1), WY(b.z0), 0.55f, 0.55f, 0.62f, 0.95f);
+    }
+    for (int i = 0; i < 5; i++) if (!chapterPuzzle[i])
+        rect(WX(TRIAL_X[i]) - 3, WY(TRIAL_Z[i]) - 3, WX(TRIAL_X[i]) + 3, WY(TRIAL_Z[i]) + 3, 1.0f, 0.75f, 0.2f, 1);
+    for (int i = 0; i < 3; i++) if (!sigilFound[i])
+        rect(WX(SIGIL_X[i]) - 3, WY(SIGIL_Z[i]) - 3, WX(SIGIL_X[i]) + 3, WY(SIGIL_Z[i]) + 3, 0.2f, 0.85f, 1.0f, 1);
+    for (size_t i = 0; i < items.size(); i++) if (!items[i].taken)
+        rect(WX(items[i].x) - 2, WY(items[i].z) - 2, WX(items[i].x) + 2, WY(items[i].z) + 2, 0.2f, 1.0f, 0.4f, 1);
+    if (ritualReleased) rect(WX(-1.2f), WY(-33.5f), WX(1.2f), WY(-35.0f), 0.3f, 1.0f, 0.4f, 1);
+    for (int i = 0; i < NGHOST; i++) if (ghosts[i].active) ghostDot(ghosts[i], WX(ghosts[i].x), WY(ghosts[i].z));
+    playerArrow(WX(px), WY(pz));
+#undef WX
+#undef WY
+    glColor3f(0.9f, 0.9f, 0.9f);
+    drawText(x0, y0 - 16, "MAP (M)   red = ghost");
+}
+
+// Chapter III has no map: a spirit radar only shows where the ghosts are.
+void radar()
+{
+    const float cx = 900, cy = 580, R = 80, RANGE = 22.0f;
+    glColor4f(0, 0.05f, 0.04f, 0.75f);
+    glBegin(GL_TRIANGLE_FAN); glVertex2f(cx, cy);
+    for (int i = 0; i <= 40; i++) glVertex2f(cx + std::cos(i * PI / 20) * R, cy + std::sin(i * PI / 20) * R);
+    glEnd();
+    glColor4f(0.3f, 0.9f, 0.6f, 0.45f);
+    for (int k = 1; k <= 2; k++) {
+        glBegin(GL_LINE_LOOP);
+        for (int i = 0; i < 40; i++) glVertex2f(cx + std::cos(i * PI / 20) * R * k / 2, cy + std::sin(i * PI / 20) * R * k / 2);
+        glEnd();
+    }
+    glBegin(GL_LINES);                                       // rotating sweep
+    glVertex2f(cx, cy); glVertex2f(cx + std::cos(timeSec * 2.5f) * R, cy + std::sin(timeSec * 2.5f) * R);
+    glEnd();
+    float a = rad(yaw);
+    for (int i = 0; i < NGHOST; i++) if (ghosts[i].active) {
+        float dx = ghosts[i].x - px, dz = ghosts[i].z - pz;
+        float right = dx * std::cos(a) + dz * std::sin(a), ahead = dx * std::sin(a) - dz * std::cos(a);
+        float d = std::sqrt(dx * dx + dz * dz), k = R / std::max(RANGE, d);
+        ghostDot(ghosts[i], cx + right * k, cy + ahead * k);
+    }
+    glColor3f(1, 1, 1);
+    glBegin(GL_TRIANGLES); glVertex2f(cx, cy + 8); glVertex2f(cx - 5, cy - 5); glVertex2f(cx + 5, cy - 5); glEnd();
+    glColor3f(0.6f, 1.0f, 0.8f);
+    drawText(cx - 76, cy - R - 16, "SPIRIT RADAR (up=ahead)");
+}
+
+// One line that says how many ghosts there are and where the closest one is.
+void ghostReadout()
+{
+    int hunters = 0, watchers = 0, best = -1;
+    float bestD = 9999;
+    for (int i = 0; i < NGHOST; i++) if (ghosts[i].active) {
+        if (ghosts[i].type == 1) watchers++; else hunters++;
+        float dx = ghosts[i].x - px, dz = ghosts[i].z - pz, d = std::sqrt(dx * dx + dz * dz);
+        if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return;
+    float a = rad(yaw), dx = ghosts[best].x - px, dz = ghosts[best].z - pz;
+    float right = dx * std::cos(a) + dz * std::sin(a), ahead = dx * std::sin(a) - dz * std::cos(a);
+    const char* dir = std::fabs(ahead) >= std::fabs(right) ? (ahead > 0 ? "AHEAD" : "BEHIND YOU")
+        : (right > 0 ? "ON YOUR RIGHT" : "ON YOUR LEFT");
+    char buf[160];
+    snprintf(buf, sizeof(buf), "%d GHOST%s%s  |  closest: %s %d m %s", hunters + watchers, hunters + watchers > 1 ? "S" : "",
+        watchers ? " (1 is the Watcher)" : "", ghosts[best].type == 1 ? "Watcher" : "ghost", (int)bestD, dir);
+    if (ghostPause > 0) glColor3f(0.5f, 1.0f, 0.6f);
+    else if (bestD < 6) glColor3f(1.0f, 0.25f, 0.2f);
+    else glColor3f(0.85f, 0.85f, 0.95f);
+    drawTextCentered(636, buf, GLUT_BITMAP_HELVETICA_12);
+    if (ghostPause > 0) {
+        snprintf(buf, sizeof(buf), "SAFE: ghosts are holding still for %d s", (int)ghostPause + 1);
+        drawTextCentered(619, buf, GLUT_BITMAP_HELVETICA_12);
+    }
+}
+
 void minimap()
 {
     float mx0 = 800, my0 = 450, mw = 180, mh = 240;
-    if (currentLevel == 2) {
-        rect(mx0 - 4, my0 - 4, mx0 + mw + 4, my0 + mh + 4, 0, 0, 0, 0.72f);
-        rect(mx0 + 84, my0 + 20, mx0 + 96, my0 + 218, 0.35f, 0.36f, 0.42f, 1);
-        rect(mx0 + 16, my0 + 190, mx0 + 82, my0 + 224, 0.28f, 0.25f, 0.24f, 1);
-        rect(mx0 + 16, my0 + 142, mx0 + 82, my0 + 176, 0.27f, 0.22f, 0.20f, 1);
-        rect(mx0 + 102, my0 + 142, mx0 + 168, my0 + 176, 0.30f, 0.24f, 0.18f, 1);
-        rect(mx0 + 16, my0 + 88, mx0 + 82, my0 + 122, 0.20f, 0.23f, 0.28f, 1);
-        rect(mx0 + 102, my0 + 88, mx0 + 168, my0 + 122, 0.20f, 0.22f, 0.25f, 1);
-        rect(mx0 + 58, my0 + 4, mx0 + 122, my0 + 42, 0.25f, 0.13f, 0.17f, 1);
-        rect(mx0 + 80, my0 + 203, mx0 + 100, my0 + 209, 0.65f, 0.48f, 0.25f, 1);
-        rect(mx0 + 80, my0 + 155, mx0 + 100, my0 + 161, 0.65f, 0.48f, 0.25f, 1);
-        rect(mx0 + 80, my0 + 101, mx0 + 100, my0 + 107, 0.65f, 0.48f, 0.25f, 1);
-        rect(mx0 + 84, my0 + 42, mx0 + 96, my0 + 88, 0.35f, 0.36f, 0.42f, 1);
-        const float sxm[3] = { mx0 + 48, mx0 + 135, mx0 + 90 };
-        const float sym[3] = { my0 + 158, my0 + 114, my0 + 22 };
-        for (int i = 0; i < 3; ++i)
-            rect(sxm[i] - 3, sym[i] - 3, sxm[i] + 3, sym[i] + 3,
-                sigilFound[i] ? 0.15f : 0.1f, sigilFound[i] ? 1.0f : 0.8f, 1.0f, 1);
-        float mapX = mx0 + 90.0f + (px / 12.0f) * 72.0f;
-        float mapY = my0 + 220.0f - ((5.5f - pz) / 40.5f) * 210.0f;
-        mapX = clampf(mapX, mx0 + 6.0f, mx0 + mw - 6.0f);
-        mapY = clampf(mapY, my0 + 6.0f, my0 + mh - 6.0f);
-        rect(mapX - 4, mapY - 4, mapX + 4, mapY + 4, 1, 1, 1, 1);
-        glColor3f(0.9f, 0.9f, 0.9f);
-        drawText(mx0, my0 - 18, "FORGOTTEN WING MAP (M)");
-        drawText(mx0 + 8, my0 + 226, "ENTRANCE");
-        drawText(mx0 + 20, my0 + 178, "LIBRARY");
-        drawText(mx0 + 105, my0 + 178, "DINING");
-        drawText(mx0 + 20, my0 + 124, "MEDICAL");
-        drawText(mx0 + 105, my0 + 124, "BASEMENT");
-        drawText(mx0 + 65, my0 + 45, "RITUAL");
-        return;
-    }
+    if (currentLevel == 2) { wingMap(); return; }
     rect(mx0 - 4, my0 - 4, mx0 + mw + 4, my0 + mh + 4, 0, 0, 0, 0.6f);
 #define MX(x) (mx0 + ((x) + 9) / 18.0f * mw)
 #define MY(z) (my0 + mh - ((z) + 7) / 24.0f * mh)
@@ -2676,7 +2818,7 @@ bool allTasksDone()
     return corridorSigils >= 3;
 }
 
-const char* nextStep()          // Chapter II only
+const char* nextStep()          // Chapters II and III
 {
     if (ritualReleased) return "NEXT: Run to the door at the far end of the ritual room!";
     if (!chapterPuzzle[0]) return "NEXT: Entrance Hall (first door on the left). Press U, then E at the mirror.";
@@ -2690,28 +2832,60 @@ const char* nextStep()          // Chapter II only
     return "NEXT: Press E at the altar to break the ritual.";
 }
 
-void checkLine(float y, bool done, const char* name)
+// One checklist row: a tick box plus a label.
+// Green with a tick = finished, yellow = do this next, grey = still to do.
+void checkLine(float y, bool done, bool next, const char* name)
 {
-    char line[64];
-    snprintf(line, sizeof(line), "[%c] %s", done ? 'X' : ' ', name);
-    if (done) glColor3f(0.4f, 1.0f, 0.5f); else glColor3f(0.85f, 0.85f, 0.9f);
-    drawText(778, y, line);
+    const float x = 812;
+    rect(x, y - 1, x + 11, y + 11, 0.75f, 0.75f, 0.8f, 1);
+    if (done) rect(x + 1, y, x + 10, y + 10, 0.15f, 0.8f, 0.3f, 1);
+    else      rect(x + 1, y, x + 10, y + 10, 0.03f, 0.03f, 0.05f, 1);
+    if (done) {
+        glColor3f(1, 1, 1); glLineWidth(2);
+        glBegin(GL_LINE_STRIP); glVertex2f(x + 2, y + 5); glVertex2f(x + 5, y + 2); glVertex2f(x + 9, y + 8); glEnd();
+        glLineWidth(1);
+        glColor3f(0.4f, 1.0f, 0.5f);
+    }
+    else if (next) glColor3f(1.0f, 0.95f, 0.35f);
+    else           glColor3f(0.7f, 0.7f, 0.75f);
+    drawText(x + 18, y, name);
 }
 
+// Small box in the bottom-right corner showing what is finished.
 void checklist()
 {
-    rect(770, 196, 990, 420, 0, 0, 0, 0.6f);
+    const char* names[9];
+    bool done[9];
+    int n = 0;
+    if (currentLevel == 1) {
+        names[n] = "Golden key 1";     done[n++] = keyCount >= 1;
+        names[n] = "Golden key 2";     done[n++] = keyCount >= 2;
+        names[n] = "Golden key 3";     done[n++] = keyCount >= 3;
+        names[n] = "Escape the gate";  done[n++] = false;
+    }
+    else {                             // same order as the "NEXT:" hint
+        names[n] = "Entrance: mirror";    done[n++] = chapterPuzzle[0];
+        names[n] = "Library: books";      done[n++] = chapterPuzzle[1];
+        names[n] = "Library: sigil";      done[n++] = sigilFound[0];
+        names[n] = "Dining: table";       done[n++] = chapterPuzzle[2];
+        names[n] = "Medical: fuse";       done[n++] = chapterPuzzle[3];
+        names[n] = "Basement: generator"; done[n++] = chapterPuzzle[4];
+        names[n] = "Basement: sigil";     done[n++] = sigilFound[1];
+        names[n] = "Ritual room: sigil";  done[n++] = sigilFound[2];
+        names[n] = "Altar, then exit";    done[n++] = ritualReleased;
+    }
+    int count = 0, next = -1;
+    for (int i = 0; i < n; i++) {
+        if (done[i]) count++;
+        else if (next < 0) next = i;
+    }
+    const float bottom = 30, top = bottom + n * 18 + 30;
+    rect(802, bottom, 992, top, 0, 0, 0, 0.75f);
+    char title[40];
+    snprintf(title, sizeof(title), "CHECKLIST   %d / %d", count, n);
     glColor3f(1.0f, 0.8f, 0.35f);
-    drawText(778, 404, "ROOM TRIALS (press E)");
-    for (int i = 0; i < 5; ++i) checkLine(386 - i * 17.0f, chapterPuzzle[i], TRIAL_NAME[i]);
-    glColor3f(0.45f, 0.9f, 1.0f);
-    drawText(778, 297, "SIGILS (walk into ring)");
-    checkLine(280, sigilFound[0], "Library");
-    checkLine(263, sigilFound[1], "Basement");
-    checkLine(246, sigilFound[2], "Ritual room");
-    glColor3f(1.0f, 0.5f, 0.5f);
-    drawText(778, 223, "THEN");
-    checkLine(206, ritualReleased, "Altar (E), escape");
+    drawText(812, top - 18, title);
+    for (int i = 0; i < n; i++) checkLine(top - 40 - i * 18.0f, done[i], i == next, names[i]);
 }
 
 void interactPrompt()
@@ -2753,12 +2927,14 @@ void briefCard()
         "2. Collect 3 SIGILS: floating blue rings. Just walk into them.",
         "      They are in the Library, the Basement and the Ritual room.",
         "3. Press E at the ALTAR (end of the corridor), then run to the far door.",
-        "Ghosts: shine your light at them to push them back. Hidden floor traps hurt." };
+        "Ghosts: shine your light at them to push them back. UV shows floor traps.",
+        currentLevel == 2 ? "Red dots on the map are the 2 ghosts. Gold diamonds mark where to press E."
+                          : "Radar: red dots = 2 hunters, white dot = Watcher. Gold diamonds = press E." };
     glColor3f(0.85f, 0.88f, 0.96f);
-    for (int i = 0; i < 9; ++i) drawText(185, 510 - i * 30.0f, lines[i], GLUT_BITMAP_HELVETICA_18);
+    for (int i = 0; i < 10; ++i) drawText(185, 518 - i * 30.0f, lines[i], GLUT_BITMAP_HELVETICA_18);
     glColor3f(1.0f, 0.55f, 0.55f);
     if (currentLevel == 3)
-        drawTextCentered(215, "No map. 4 minutes. The Watcher moves only when you are not looking.", GLUT_BITMAP_HELVETICA_18);
+        drawTextCentered(215, "No map. 7 minutes. The Watcher moves only when you are not looking.", GLUT_BITMAP_HELVETICA_18);
     glColor3f(1, 0.8f, 0.3f);
     drawTextCentered(140, "Press ENTER to start", GLUT_BITMAP_HELVETICA_18);
 }
@@ -2880,14 +3056,13 @@ void hud()
         if (currentLevel == 1)
             drawText(18, 22, keyCount < 3 ? "Objective: Search the mansion for the golden keys."
                 : "Objective: ESCAPE through the iron gate south of the mansion!");
-        else if (currentLevel == 2) {
+        else {
             glColor3f(1.0f, 0.95f, 0.55f);
             drawText(18, 22, nextStep(), GLUT_BITMAP_HELVETICA_18);
         }
-        else
-            drawText(18, 22, ritualReleased ? "Objective: RUN to the far door!" : "Objective: Finish the checklist, then break the ritual at the altar.");
 
-        if (currentLevel >= 2) { checklist(); interactPrompt(); }
+        checklist();
+        if (currentLevel >= 2) interactPrompt();
 
         if (statusTimer > 0) {
             glColor4f(1.0f, 0.75f, 0.35f, std::min(1.0f, statusTimer));
@@ -2912,7 +3087,9 @@ void hud()
             drawText(18, 566, "N : mute  C : effects  R : restart  Q : quit");
             drawText(18, 540, currentLevel == 1 ? "Darkness drains sanity; UV uses extra battery!" : "Explore 6 rooms | E: interact | solve 5 trials + 3 sigils.");
         }
-        if (showMap && currentLevel < 3) minimap();
+        if (currentLevel == 3) radar();
+        else if (showMap) minimap();
+        ghostReadout();
 
         glColor3f(1.0f, 0.12f, 0.12f);
         glBegin(GL_LINES);
@@ -2967,6 +3144,7 @@ void display()
         drawEndlessCorridor();
         drawPuddles();
         drawItems();
+        drawGuides();
         groundMist();
     }
     for (int i = 0; i < NGHOST; i++) drawGhost(ghosts[i]);
@@ -3047,8 +3225,8 @@ void updatePlayer(float dt)
     if (currentLevel == 3 && flashlight && battery > 0 && blackout <= 0) {
         blackoutTimer -= dt;
         if (blackoutTimer <= 0) {
-            blackout = frand(1.6f, 2.8f);
-            blackoutTimer = frand(14, 28);
+            blackout = frand(0.8f, 1.4f);
+            blackoutTimer = frand(30, 45);
             setStatus("THE LIGHT CUTS OUT!", 2.0f);
             sfx(S_CLICK, 0.7f);
             sfx(S_WHISPER, 0.5f, frand(-0.8f, 0.8f));
@@ -3073,7 +3251,7 @@ void updatePlayer(float dt)
     }
     bool drains = (currentLevel >= 2) || insideHouse();
     if (!light && drains) sanity -= C.darkDrain * dt;
-    else if (nearGhost) sanity -= C.nearDrain * dt;
+    else if (nearGhost && ghostPause <= 0) sanity -= C.nearDrain * dt;
     else sanity = std::min(100.0f, sanity + C.regen * dt);
     sanity -= C.baseDrain * dt;
 
@@ -3086,7 +3264,10 @@ void updatePlayer(float dt)
             sfx(S_CHIME, 0.7f, panFor(it.x, it.z));
             if (it.type == ITEM_KEY) {
                 keyCount++;
-                setStatus(it.note, 4.5f);
+                char msg[160];
+                if (keyCount >= 3) snprintf(msg, sizeof(msg), "ALL 3 KEYS! RUN to the iron gate!");
+                else snprintf(msg, sizeof(msg), "Key %d of 3: %s", keyCount, it.note);
+                setStatus(msg, 4.5f);
                 if (keyCount == 3) { lightning = 1.0f; sfx(S_BELL, 0.7f); }
             }
             else {
@@ -3121,7 +3302,6 @@ void updatePlayer(float dt)
             float dx = px - SIGIL_X[i], dz = pz - SIGIL_Z[i];
             if (dx * dx + dz * dz < 1.25f * 1.25f) {
                 sigilFound[i] = true; corridorSigils++;
-                for (int g = 0; g < NGHOST; g++) if (ghosts[g].type == 0) ghosts[g].speed += 0.12f;
                 lightning = 0.8f;
                 sfx(S_BELL, 0.9f);
                 setStatus("SIGIL TAKEN. YOU HAVE MADE THEM ANGRIER.", 3.0f);
@@ -3162,21 +3342,34 @@ void updatePlayer(float dt)
     }
 }
 
-void hitGhost(Ghost& g, int gi, const LevelCfg& C)
+// Send each ghost to a different spot, the farthest ones from the player first.
+void retreatGhosts()
+{
+    const float spot[8][2] = { { -7, -5 }, { 7, -5 }, { -7, -13.5f }, { 7, -13.5f },
+                               { 0, -22 }, { 0, -30 }, { 0, 4 }, { -7, 1.5f } };
+    bool used[8] = { false };
+    for (int i = 0; i < NGHOST; i++) {
+        if (!ghosts[i].active) continue;
+        int best = 0; float bestD = -1;
+        for (int k = 0; k < 8; k++) {
+            float dx = spot[k][0] - px, dz = spot[k][1] - pz, d = dx * dx + dz * dz;
+            if (!used[k] && d > bestD) { bestD = d; best = k; }
+        }
+        used[best] = true;
+        ghosts[i].x = spot[best][0]; ghosts[i].z = spot[best][1];
+        ghosts[i].stun = 0; ghosts[i].alpha = 0.25f;
+    }
+}
+
+void hitGhost(Ghost& g, const LevelCfg& C)
 {
     sanity = std::max(0.0f, sanity - C.dmg);
     hurtFlash = 1.0f;
     g.hitCooldown = C.hitCD;
-    g.alpha = 0.95f;
-    if (g.type == 1) {
-        g.x = frand(-6, 6); g.z = std::max(-34.0f, std::min(4.5f, pz - 14.0f));
-    }
-    else {
-        g.z = std::max(-34.0f, std::min(4.5f, pz + (gi == 0 ? -8.0f : 5.0f)));
-        g.x = (gi == 0 ? 7.0f : -7.0f);
-    }
+    retreatGhosts();
+    ghostPause = HIT_BREATHER;
     char msg[80];
-    snprintf(msg, sizeof(msg), "A HAND GRABS YOU! (-%d SANITY) RUN!!", (int)C.dmg);
+    snprintf(msg, sizeof(msg), "A HAND GRABS YOU! (-%d SANITY) They fall back...", (int)C.dmg);
     setStatus(msg, 2.5f);
 }
 
@@ -3186,6 +3379,8 @@ void updateGhosts(float dt)
     const float yr = rad(yaw);
     const float vfx = std::sin(yr), vfz = -std::cos(yr);
     const bool lightOn = lightActive();
+
+    if (ghostPause > 0.0f) { ghostPause -= dt; return; }
 
     for (int gi = 0; gi < NGHOST; ++gi) {
         Ghost& g = ghosts[gi];
@@ -3204,13 +3399,13 @@ void updateGhosts(float dt)
                 g.alpha = std::max(0.4f, g.alpha - 0.5f * dt);
             }
             else if (!seen) {
-                float sp = 2.3f + corridorSigils * 0.25f;
+                float sp = 1.5f + corridorSigils * 0.10f;
                 g.x += dx / d * sp * dt; g.z += dz / d * sp * dt;
                 g.alpha = std::min(0.9f, g.alpha + 0.8f * dt);
             }
             g.x = clampf(g.x, -10.7f, 10.7f);
             g.z = clampf(g.z, -34.5f, 5.0f);
-            if (d < 0.95f && g.hitCooldown <= 0.0f) hitGhost(g, gi, C);
+            if (d < 0.95f && g.hitCooldown <= 0.0f) { hitGhost(g, C); return; }
             continue;
         }
 
@@ -3219,7 +3414,7 @@ void updateGhosts(float dt)
             if (lightOn && d < C.stunRange && c > C.stunCos && g.stun <= 0.0f) {
                 g.stun = C.stunTime;
                 battery = std::max(0.0f, battery - 4.0f * dt);
-                setStatus("IT IS STILL COMING. KEEP MOVING!", 1.0f);
+                setStatus("THE LIGHT HOLDS IT BACK. KEEP MOVING!", 1.0f);
             }
             if (g.stun > 0.0f) {
                 g.stun -= dt;
@@ -3229,12 +3424,12 @@ void updateGhosts(float dt)
             else {
                 g.alpha = std::min(0.96f, g.alpha + 0.55f * dt);
                 float base = d < 4.5f ? 1.55f : (d < 9.0f ? 1.12f : 0.72f);
-                float sp = base * g.speed * C.chaseMul * 1.05f + corridorSigils * 0.12f;
+                float sp = base * g.speed * C.chaseMul * 1.05f + corridorSigils * 0.06f;
                 g.x += dx / d * sp * dt; g.z += dz / d * sp * dt;
             }
             g.x = clampf(g.x, -10.7f, 10.7f);
             g.z = clampf(g.z, -34.5f, 5.0f);
-            if (d < 0.92f && g.hitCooldown <= 0.0f && g.stun <= 0.0f) hitGhost(g, gi, C);
+            if (d < 0.92f && g.hitCooldown <= 0.0f && g.stun <= 0.0f) { hitGhost(g, C); return; }
             continue;
         }
 
@@ -3296,12 +3491,12 @@ void playIntroSound(int scene)
 // One dolly shot per intro scene: a quadratic Bezier through three key
 // frames { x, y, z, yaw, pitch }, with ease-in / ease-out.
 const float SHOTS[6][3][5] = {
-    { { 7.0f, 1.2f, 14.2f, -30, 19 },{ 5.0f, 2.2f, 14.2f, -20, 20 },{ 1.5f, 2.8f, 12.8f,  -5, 17 } },
-    { { -8.5f, 2.6f, 11.8f,  36, 14 },{ -6.0f, 1.8f, 11.0f,  26, 10 },{ -3.0f, 1.3f,  9.8f,  12, 13 } },
-    { { 0.6f, 1.7f, 13.8f,  -3,  6 },{ 0.0f, 1.7f, 10.5f,   0,  5 },{ 0.0f, 1.7f,  8.3f,   0,  4 } },
-    { { 0.8f, 1.6f,  4.4f, -20,  2 },{ 0.0f, 1.7f,  3.8f,   0,  4 },{ -0.5f, 1.7f,  2.8f,  16,  6 } },
-    { { -0.6f, 1.9f,  4.2f, -40, -2 },{ -1.4f, 2.0f,  3.6f, -28, -6 },{ -2.0f, 2.1f,  1.0f,  -8,  2 } },
-    { { 0.0f, 1.7f,  4.4f,   0,  6 },{ 0.0f, 2.0f,  2.8f,   0,  9 },{ 0.0f, 2.45f, 1.0f,   0,  6 } }
+    { {  7.0f, 1.2f, 14.2f, -30, 19 }, {  5.0f, 2.2f, 14.2f, -20, 20 }, {  1.5f, 2.8f, 12.8f,  -5, 17 } },
+    { { -8.5f, 2.6f, 11.8f,  36, 14 }, { -6.0f, 1.8f, 11.0f,  26, 10 }, { -3.0f, 1.3f,  9.8f,  12, 13 } },
+    { {  0.6f, 1.7f, 13.8f,  -3,  6 }, {  0.0f, 1.7f, 10.5f,   0,  5 }, {  0.0f, 1.7f,  8.3f,   0,  4 } },
+    { {  0.8f, 1.6f,  4.4f, -20,  2 }, {  0.0f, 1.7f,  3.8f,   0,  4 }, { -0.5f, 1.7f,  2.8f,  16,  6 } },
+    { { -0.6f, 1.9f,  4.2f, -40, -2 }, { -1.4f, 2.0f,  3.6f, -28, -6 }, { -2.0f, 2.1f,  1.0f,  -8,  2 } },
+    { {  0.0f, 1.7f,  4.4f,   0,  6 }, {  0.0f, 2.0f,  2.8f,   0,  9 }, {  0.0f, 2.45f, 1.0f,   0,  6 } }
 };
 
 void updateIntroCamera(int scene)
@@ -3405,7 +3600,7 @@ void interactChapter2()
     if (nearTrial(0) && !chapterPuzzle[0]) {
         if (!uvMode) setStatus("The Entrance Hall mirror is blank. Turn on UV mode (U) and inspect it.", 3.5f);
         else {
-            chapterPuzzle[0] = true; lightning = 0.8f; sfx(S_CHIME, 0.7f);
+            chapterPuzzle[0] = true; ghostPause = BREATHER; lightning = 0.8f; sfx(S_CHIME, 0.7f);
             setStatus("ENTRANCE TRIAL SOLVED: A face appears behind the mirror.", 3.5f);
         }
         return;
@@ -3418,20 +3613,20 @@ void interactChapter2()
     if (nearTrial(2) && !chapterPuzzle[2]) {
         if (!lightActive() || battery < 10.0f) setStatus("The Dining Room's false objects hide in darkness. Keep the flashlight on.", 3.5f);
         else {
-            chapterPuzzle[2] = true; battery = std::max(0.0f, battery - 7.0f); sfx(S_CHIME, 0.7f);
+            chapterPuzzle[2] = true; ghostPause = BREATHER; battery = std::max(0.0f, battery - 7.0f); sfx(S_CHIME, 0.7f);
             setStatus("DINING TRIAL SOLVED: You chose the only object casting a shadow.", 3.5f);
         }
         return;
     }
     if (nearTrial(3) && !chapterPuzzle[3]) {
-        chapterPuzzle[3] = true; sfx(S_CHIME, 0.7f);
+        chapterPuzzle[3] = true; ghostPause = BREATHER; sfx(S_CHIME, 0.7f);
         setStatus("MEDICAL TRIAL: You pull the emergency fuse from the operating table.", 3.5f);
         return;
     }
     if (nearTrial(4) && !chapterPuzzle[4]) {
         if (!chapterPuzzle[3]) setStatus("The generator needs the medical-room fuse. Search the Medical Room first.", 3.5f);
         else {
-            chapterPuzzle[4] = true; lightning = 1.0f; sfx(S_SLAM, 0.8f);
+            chapterPuzzle[4] = true; ghostPause = BREATHER; lightning = 1.0f; sfx(S_SLAM, 0.8f);
             battery = std::min(100.0f, battery + (currentLevel == 3 ? 5.0f : 10.0f));
             setStatus("BASEMENT TRIAL SOLVED: The generator starts... and wakes something.", 4.0f);
         }
@@ -3537,7 +3732,7 @@ void keyDown(unsigned char k, int, int)
                 ++libraryCodeStep;
                 sfx(S_CHIME, 0.5f);
                 if (libraryCodeStep >= 3) {
-                    chapterPuzzle[1] = true;
+                    chapterPuzzle[1] = true; ghostPause = BREATHER;
                     ghosts[0].speed += 0.10f;
                     sfx(S_SLAM, 0.8f);
                     setStatus("LIBRARY TRIAL SOLVED: The books slam shut behind you!", 4.0f);
@@ -3574,7 +3769,7 @@ void keyDown(unsigned char k, int, int)
     }
     else if (k == 'h') showHelp = !showHelp;
     else if (k == 'm') {
-        if (currentLevel == 3) setStatus("There is no map in the Heart of Blackwood.", 2.0f);
+        if (currentLevel == 3) setStatus("No map here. Watch the spirit radar.", 2.0f);
         else showMap = !showMap;
     }
     else if (k == 'r') {
