@@ -1,182 +1,145 @@
-# 🏚️ 3D Haunted House
+# 🏚️ The Last Lantern: 3D Haunted House
 
-A 3D horror-themed house environment developed using **C++, OpenGL, and FreeGLUT** as a Computer Graphics group project. The project demonstrates 3D modelling, transformations, lighting, camera movement, keyboard interaction, and basic horror effects.
+A first-person 3D horror game developed in **C++ with OpenGL, GLU and GLUT/FreeGLUT** as an individual Computer Graphics project.
 
 ## 📌 Project Overview
 
-The 3D Haunted House allows users to explore a dark, spooky environment with a haunted house, trees, a moonlit sky, flickering lights, and a moving ghost. Users can navigate using the keyboard, operate the front door, and toggle a flashlight to explore the surroundings.
+Explore Blackwood Manor with a flashlight, solve tasks and escape the ghosts across three chapters. Watch your **sanity**, **battery** and **stamina**: a chapter is lost if your sanity reaches zero, or if the Chapter III timer runs out.
+
+## 🗺️ Chapters
+
+| Chapter | Goal | Challenge |
+|---|---|---|
+| I: Blackwood Manor | Find 3 golden keys and escape through the iron gate | 1 patrolling ghost |
+| II: The Forgotten Wing | Complete 5 room trials, collect 3 sigils, break the ritual and escape | 2 hunting ghosts and hidden floor traps |
+| III: The Heart of Blackwood | Repeat the Chapter II tasks within 7 minutes | 2 hunters, the Watcher (moves only when unseen), blackouts and no map |
+
+In Chapters II and III, ghosts hold still for 8 seconds at the start and after each solved trial. After a hit, they fall back and wait for 6 seconds.
 
 ## ✨ Features
 
-- **3D Haunted House:** House structure with walls, roof, windows, and front door.
-- **Environment:** Ground, moon, stars, and trees.
-- **Dark Atmosphere:** Ambient lighting and coloured light effects.
-- **Flickering Lights:** Simulates an unstable light source.
-- **Moving Ghost:** A ghost moves around the haunted environment.
-- **Flashlight:** Toggle the flashlight to illuminate the surroundings.
-- **Interactive Door:** Open or close the front door when nearby.
-- **Camera Controls:** Move and look around the environment using the keyboard.
-- **On-Screen Help:** Display keyboard controls and status information.
-- **Reset Function:** Reset the player's position and view.
+**Gameplay**
+- Flashlight that pushes ghosts back, and a UV scanner that reveals hidden clues
+- Battery pickups, sprinting and collision detection
+- Checklist showing finished and remaining tasks
+- Map with ghost positions (Chapters I and II) and a spirit radar (Chapter III)
+- Gold markers on unsolved trials and a "next step" hint (Chapters II and III)
+- Intro cinematic, help card, pause and chapter restart
+- Sound effects synthesised by the program (no audio files)
+
+**Graphics**
+- Planar reflections on puddles using the stencil buffer, with animated water
+- Particles: rain, chimney smoke, dust and embers
+- Light shafts, fog, bloom, motion blur, film grain and vignette
+- Procedural textures and recursive trees
+- Display lists to reuse tree and grass models
+- Sky with moonlight scattering and drifting clouds
+- Bezier camera paths, swinging lanterns and camera recoil
 
 ## 🎮 Keyboard Controls
 
 | Key | Function |
 |---|---|
-| `W` | Move forward |
-| `A` | Move left |
-| `S` | Move backward |
-| `D` | Move right |
-| `↑` | Look up |
-| `↓` | Look down |
-| `←` | Look left |
-| `→` | Look right |
+| `W` `A` `S` `D` | Move |
+| Arrow keys | Look around |
+| `Space` (hold) | Sprint |
 | `F` | Toggle flashlight |
-| `E` | Open or close the door when nearby |
+| `U` | Toggle UV scanner |
+| `E` | Open or close the door / interact |
+| `1` to `4` | Enter the Library book code |
+| `M` | Show or hide the map |
 | `H` | Show or hide help |
-| `R` | Reset position and view |
-| `Q` or `Esc` | Exit the application |
-
-## 🛠️ Technologies Used
-
-- **Programming Language:** C++
-- **Graphics API:** OpenGL
-- **Window and Input Management:** FreeGLUT
-- **Compiler:** GCC or Microsoft Visual C++ (MSVC)
-- **Development Environment:** Visual Studio Community or MSYS2 UCRT64
-
-All the core development tools used by this project are available free of charge.
+| `P` | Pause or resume |
+| `N` | Mute or unmute |
+| `C` | Toggle cinematic effects |
+| `R` | Restart the current chapter |
+| `K` | Skip to the next chapter (demo key) |
+| `Enter` | Start or continue |
+| `Q` or `Esc` | Exit |
 
 ## 💻 System Requirements
 
-- Windows operating system
-- C++ compiler
-- OpenGL-compatible graphics support
-- FreeGLUT library
-- Visual Studio Community with the C++ desktop development workload, or MSYS2 UCRT64 with GCC and FreeGLUT
+- Windows or Linux
+- C++ compiler (GCC or MSVC)
+- OpenGL graphics support with a stencil buffer
+- GLUT or FreeGLUT
+- Linux sound needs `aplay` or `paplay`
 
 ## 🚀 Installation and Execution
 
-### Option 1: Using MSYS2 UCRT64
-
-**Step 1: Install the required packages**
-
-Open the **MSYS2 UCRT64** terminal and run:
+### Windows: MSYS2 UCRT64
 
 ```bash
 pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-freeglut
-```
-
-**Step 2: Navigate to the project folder**
-
-Change the directory to the folder containing the source code. For example:
-
-```bash
 cd /c/Users/YourUsername/Projects/HauntedHouse
+g++ last_lantern.cpp -o lantern.exe -lfreeglut -lopengl32 -lglu32 -lwinmm
+./lantern.exe
 ```
 
-Replace the example path with your actual project folder path.
+Replace the folder path with your own.
 
-**Step 3: Compile the program**
-
-```bash
-g++ haunted_house_keyboard_interaction.cpp -o haunted.exe -lfreeglut -lopengl32 -lglu32
-```
-
-**Step 4: Run the application**
-
-```bash
-./haunted.exe
-```
-
-### Option 2: Using Visual Studio Community
+### Windows: Visual Studio Community
 
 1. Install the **Desktop development with C++** workload.
-2. Install and configure FreeGLUT using `vcpkg`.
-3. Open the C++ project in Visual Studio.
-4. Ensure the project platform is set to **x64**.
-5. Build the project using **Build Solution**.
-6. Run the application using **Start Without Debugging** (`Ctrl + F5`).
+2. Install FreeGLUT using `vcpkg`.
+3. Create a C++ project and add `last_lantern.cpp`.
+4. Set the platform to **x64** and choose **Build Solution**.
+5. Run with **Start Without Debugging** (`Ctrl + F5`).
 
-Do not mix MSYS2 GCC libraries with MSVC libraries. Use the compiler and FreeGLUT installation that match your chosen environment.
+Do not mix MSYS2 libraries with MSVC libraries.
+
+### Linux (Ubuntu/Debian)
+
+```bash
+sudo apt install g++ freeglut3-dev
+g++ last_lantern.cpp -o lantern -lGL -lGLU -lglut -lm
+./lantern
+```
+
+If the game runs slowly, press `C` to switch off most visual effects.
 
 ## 📁 Project Structure
 
 ```text
 3D-Haunted-House/
-│
-├── haunted_house_keyboard_interaction.cpp
+├── last_lantern.cpp
 └── README.md
 ```
 
-The project currently uses a single C++ source file to keep the implementation simple and easy to build.
-
 ## 📚 Computer Graphics Concepts Demonstrated
 
-- 3D modelling using geometric primitives
-- Perspective projection
-- Camera positioning and viewing transformations
-- Translation, rotation, and scaling
-- OpenGL lighting and material properties
-- Keyboard event handling
-- Animation and time-based updates
-- Depth testing and double buffering
-- Real-time rendering
+- 3D modelling with primitives and procedural generation
+- Translation, rotation and scaling
+- Perspective and orthographic projection, camera viewing transformations
+- Lighting, materials, fog and texture mapping
+- Blending, stencil testing, depth testing and double buffering
+- Particle systems and post-processing
+- Animation, simple physics and keyboard interaction
 
 ## ⚠️ Current Limitations
 
-This is an early prototype of the haunted house project. Some planned gameplay features are not yet implemented.
-
-- Player collision detection is limited.
-- The ghost does not yet chase the player.
-- Key collection and locked-room mechanics are not implemented.
-- The escape mission and game-over system are planned enhancements.
-- Mouse-based camera control is not currently included.
+- No mouse control
+- Models are built from basic shapes
+- Ghosts move in straight lines and pass through walls
+- Lighting is per-vertex, with no real-time shadows or global illumination
+- No save system or scoring
 
 ## 🔮 Future Enhancements
 
-- Add player collision detection and prevent movement through walls.
-- Implement keys, locked rooms, and collectible clues.
-- Create an escape mission with win and game-over conditions.
-- Make the ghost chase the player.
-- Add background horror sounds and sound effects.
-- Improve textures, models, and lighting.
-- Add mouse-based camera movement.
-- Create a main menu, pause screen, and restart option.
-- Add a timer and scoring system.
-
-## 👥 Team Contributions
-
-The project can be divided among three team members:
-
-| Team Member | Responsibility |
-|---|---|
-| Member 1 | House modelling, environment, trees, and scenery |
-| Member 2 | Camera controls, movement, and keyboard input |
-| Member 3 | Interactive objects, lighting effects, ghost animation, and game logic |
-
-Update this section with the actual names and contributions of the team members.
+- Mouse-based camera control
+- Detailed 3D models and shader-based lighting with shadows
+- Ghost pathfinding
+- More levels and difficulty settings
+- Scoring and saved progress
 
 ## 🧪 Testing
 
-The following checks can be performed:
-
-- Verify that the house and environment render correctly.
-- Test movement using `W`, `A`, `S`, and `D`.
-- Test camera rotation using the arrow keys.
-- Verify that the flashlight toggles using `F`.
-- Test the door interaction using `E` near the entrance.
-- Verify that the help overlay toggles using `H`.
-- Test position reset using `R`.
-- Confirm that `Q` or `Esc` closes the application.
+- Play each chapter through to its win screen.
+- Check movement, looking around and wall collision.
+- Check the flashlight, UV scanner, door and room trials.
+- Confirm the map, radar and checklist update correctly.
+- Confirm that pause, restart, mute and exit work.
 
 ## 📄 License
 
-This project was developed for educational purposes as a Computer Graphics academic project. Add an explicit open-source license if you intend to distribute the source code for reuse.
-
----
-
-**Project:** 3D Haunted House  
-**Language:** C++  
-**Graphics Library:** OpenGL and FreeGLUT  
-**Purpose:** Computer Graphics academic group project
+Developed for educational purposes as a Computer Graphics academic project. Add an open-source license if you intend to distribute the code for reuse.
